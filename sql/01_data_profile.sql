@@ -81,3 +81,26 @@ FROM (
 WHERE prev_complaints IS NOT NULL
 ORDER BY ABS(change_pct) DESC
 LIMIT 10;
+
+-- 1.5 Products: first and last complaint date, complaints, share
+-- Control: 18 rows, sum of complaints = 3,458,906, sum of share_pct ~ 100 (100.1 due to rounding)
+-- Finding: in April 2017 CFPB regrouped the product list (old names stop on 2017-04-21/22,
+--          new names start on 2017-04-21/24). Only Mortgage, Student loan and
+--          Debt collection run continuously. A product_group mapping is needed.
+SELECT
+  product,
+  complaints,
+  first_received,
+  last_received,
+  SUM(complaints) OVER () AS total_complaints,
+  ROUND((complaints / SUM(complaints) OVER ()) * 100, 1) AS share_pct
+FROM (
+  SELECT
+    product,
+    MIN(date_received) AS first_received,
+    MAX(date_received) AS last_received,
+    COUNT(*) AS complaints
+  FROM `bigquery-public-data.cfpb_complaints.complaint_database`
+  GROUP BY product
+)
+ORDER BY first_received;
