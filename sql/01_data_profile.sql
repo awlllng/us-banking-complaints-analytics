@@ -53,48 +53,42 @@ FROM (
 )
 ORDER BY month;
 
--- 1.4 Biggest month-over-month changes in complaints (top 10 by absolute % change)
--- Change % = (current - previous) * 100 / previous; sign is kept (+ growth, - drop).
--- Check: 136 months in total, sum of complaints = 3,458,906 (135 rows after the first
---        month is dropped); March 2012 is in the top: 3,509 -> 6,230 (+77.5%).
--- Notes: March 2023 is incomplete (data until 23 March), so its drop is not real.
---        Early months have a small base, so percentages are inflated; an optional
---        minimum base can be added with: AND prev_complaints >= <threshold>
+-- 1.4 In which months did complaints change the most vs the previous month?
+-- Top 10 by absolute % change, sign kept.
+-- Note: early years have a small base, so their % changes look bigger.
+WITH complaints_by_month AS (
+  -- Step 1: complaints per month
+  SELECT
+    DATE_TRUNC(date_received, MONTH) AS month,
+    COUNT(*) AS complaints
+  FROM `bigquery-public-data.cfpb_complaints.complaint_database`
+  GROUP BY month
+),
+with_prev AS (
+  -- Step 2: add the previous month
+  SELECT
+    month,
+    complaints,
+    LAG(complaints) OVER (ORDER BY month) AS prev_complaints
+  FROM complaints_by_month
+)
 SELECT
   month,
   complaints,
   prev_complaints,
   ROUND((complaints - prev_complaints) * 100 / prev_complaints, 1) AS change_pct
-FROM (
-  SELECT
-    month,
-    complaints,
-    LAG(complaints) OVER (ORDER BY month) AS prev_complaints
-  FROM (
-    SELECT
-      DATE_TRUNC(date_received, MONTH) AS month,
-      COUNT(*) AS complaints
-    FROM `bigquery-public-data.cfpb_complaints.complaint_database`
-    GROUP BY month
-  )
-)
+FROM with_prev
 WHERE prev_complaints IS NOT NULL
 ORDER BY ABS(change_pct) DESC
 LIMIT 10;
 
--- 1.5 Products: first and last complaint date, complaints, share
--- Control: 18 rows, sum of complaints = 3,458,906, sum of share_pct ~ 100 (100.1 due to rounding)
--- Finding: in April 2017 CFPB regrouped the product list (old names stop on 2017-04-21/22,
---          new names start on 2017-04-21/24). Only Mortgage, Student loan and
---          Debt collection run continuously. A product_group mapping is needed.
-SELECT
-  product,
-  complaints,
-  first_received,
-  last_received,
-  SUM(complaints) OVER () AS total_complaints,
-  ROUND((complaints / SUM(complaints) OVER ()) * 100, 1) AS share_pct
-FROM (
+
+-- 1.5 When did each product appear and disappear, and what share does it have?
+-- Control: 18 rows, sum of complaints = 3,458,906, shares ~100% (100.1 due to rounding)
+-- Finding: in April 2017 CFPB regrouped the product list. Old names stop,
+--          new names start. A product_group mapping is needed.
+WITH products AS (
+  -- Step 1: one row per product
   SELECT
     product,
     MIN(date_received) AS first_received,
@@ -103,4 +97,67 @@ FROM (
   FROM `bigquery-public-data.cfpb_complaints.complaint_database`
   GROUP BY product
 )
-ORDER BY first_received;
+SELECT
+  product,
+  complaints,
+  first_received,
+  last_received,
+  SUM(complaints) OVER () AS total_complaints,
+  ROUND(complaints * 100 / SUM(complaints) OVER (), 1) AS share_pct
+FROM products
+ORDER BY first_received, product;
+
+
+-- 1.6 How did the product mix change from year to year?
+-- Control: 125 rows, year totals match query 1.2, sum = 3,458,906
+-- Finding: complaints grew 2.9x in 2019-2022 and credit reporting gave 89% of the growth.
+--          All other products grew 41.4% (138,747 -> 196,192).
+WITH product_year AS (
+  -- Step 1: complaints per product and year
+  SELECT
+    product,
+    EXTRACT(YEAR FROM date_received) AS year,
+    COUNT(*) AS complaints
+  FROM `bigquery-public-data.cfpb_complaints.complaint_database`
+  GROUP BY product, year
+),
+with_totals AS (
+  -- Step 2: add the year total
+  SELECT
+    product,
+    year,
+    complaints,
+    SUM(complaints) OVER (PARTITION BY year) AS year_total
+  FROM product_year
+)
+SELECT
+  year,
+  product,
+  complaints,
+  year_total,
+  ROUND(complaints * 100 / year_total, 1) AS share_pct
+FROM with_totals
+ORDER BY year, complaints DESC;
+
+
+-- 1.7 Which companies receive the credit reporting complaints (2022)?
+-- Control: total = 604,224
+-- Finding: 3 credit bureaus = 89.8% (542,789 complaints),
+--          6 banks in the top 10 = 2.4% (14,413)
+WITH company_complaints AS (
+  -- Step 1: complaints per company
+  SELECT
+    company_name,
+    COUNT(*) AS complaints
+  FROM `bigquery-public-data.cfpb_complaints.complaint_database`
+  WHERE EXTRACT(YEAR FROM date_received) = 2022
+    AND product = 'Credit reporting, credit repair services, or other personal consumer reports'
+  GROUP BY company_name
+)
+SELECT
+  company_name,
+  complaints,
+  ROUND(complaints * 100 / SUM(complaints) OVER (), 1) AS share_pct
+FROM company_complaints
+ORDER BY complaints DESC
+LIMIT 10;
