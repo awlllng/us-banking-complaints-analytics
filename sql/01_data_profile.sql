@@ -161,3 +161,17 @@ SELECT
 FROM company_complaints
 ORDER BY complaints DESC
 LIMIT 10;
+
+-- 1.8 Which fields can we trust in each year? Share of empty values, %
+-- Control: 13 rows, sum of complaints = 3,458,906
+SELECT
+  EXTRACT(YEAR FROM date_received) AS year,
+  COUNT(*) AS complaints,
+  ROUND(COUNTIF(state IS NULL) * 100 / COUNT(*), 1) AS null_state_pct,
+  ROUND(COUNTIF(company_response_to_consumer IS NULL) * 100 / COUNT(*), 1) AS null_company_response_pct,
+  ROUND(COUNTIF(timely_response IS NULL) * 100 / COUNT(*), 1) AS null_timely_pct,
+  ROUND(COUNTIF(consumer_disputed IS NULL) * 100 / COUNT(*), 1) AS null_disputed_pct,
+  ROUND(COUNTIF(company_public_response IS NULL) * 100 / COUNT(*), 1) AS null_public_response_pct
+FROM `bigquery-public-data.cfpb_complaints.complaint_database`
+GROUP BY year
+ORDER BY year;
