@@ -178,3 +178,17 @@ SELECT
 FROM `bigquery-public-data.cfpb_complaints.complaint_database`
 GROUP BY year
 ORDER BY year;
+
+-- 1.9 When did consumer_disputed disappear in 2017?
+-- Control: 12 rows, sum of complaints = 242,890
+-- Finding: a sudden stop, not a gradual loss: 0% empty in Jan-Mar, 27.3% in April,
+--          100% from May. It coincides with the product list change of 21-24 April (1.5).
+--          Use this field only up to March 2017.
+SELECT
+  DATE_TRUNC(date_received, MONTH) as month,
+  COUNT(*) AS complaints,
+  ROUND(COUNTIF(consumer_disputed IS NULL) * 100 / COUNT(*),1) as null_disputed_pct
+FROM `bigquery-public-data.cfpb_complaints.complaint_database`
+WHERE EXTRACT(YEAR FROM date_received) = 2017
+GROUP BY month
+ORDER BY month
