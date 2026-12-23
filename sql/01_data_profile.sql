@@ -164,6 +164,9 @@ LIMIT 10;
 
 -- 1.8 Which fields can we trust in each year? Share of empty values, %
 -- Control: 13 rows, sum of complaints = 3,458,906
+-- Finding: state, company_response_to_consumer, timely_response: reliable for all years.
+--          consumer_disputed: use only 2012-2016 (70.2% empty in 2017, 100% from 2018).
+--          company_public_response: not used, the answer is optional.
 SELECT
   EXTRACT(YEAR FROM date_received) AS year,
   COUNT(*) AS complaints,
