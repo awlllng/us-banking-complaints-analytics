@@ -192,3 +192,18 @@ FROM `bigquery-public-data.cfpb_complaints.complaint_database`
 WHERE EXTRACT(YEAR FROM date_received) = 2017
 GROUP BY month
 ORDER BY month
+
+-- 1.10 What response types do companies give, and were they used all the time?
+-- Control: sum of complaints = 3,458,906, shares = 100%
+-- Finding: 75.5% closed with explanation, 20.2% with any relief, only 3.7% with money.
+--          3 old types stopped: "with relief" / "without relief" in 2012, "Closed" in April 2017.
+--          "In progress" (3.0%) is not an answer yet.
+SELECT
+  company_response_to_consumer,
+  COUNT(*) AS complaints,
+  ROUND((COUNT(*)/SUM(COUNT(*)) OVER()) * 100 ,1) AS share_pct,
+  MIN(date_received) AS first_received,
+  MAX(date_received) AS last_received
+FROM `bigquery-public-data.cfpb_complaints.complaint_database`
+GROUP BY company_response_to_consumer
+ORDER BY share_pct DESC
