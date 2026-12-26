@@ -207,3 +207,37 @@ SELECT
 FROM `bigquery-public-data.cfpb_complaints.complaint_database`
 GROUP BY company_response_to_consumer
 ORDER BY share_pct DESC
+
+-- 1.11 How many companies are there, and are big banks recorded under several names?
+-- Finding: 6,694 companies. Each of the 4 big banks has exactly one name,
+--          so company_name can be used for grouping without cleaning.
+--          Checked for these 4 banks only.
+
+-- 1.11a Number of companies
+SELECT COUNT(DISTINCT company_name) AS companies
+FROM `bigquery-public-data.cfpb_complaints.complaint_database`;
+
+-- 1.11b Name variants of the 4 big banks
+SELECT
+  company_name,
+  COUNT(*) AS complaints
+FROM `bigquery-public-data.cfpb_complaints.complaint_database`
+WHERE UPPER(company_name) LIKE '%BANK OF AMERICA%'
+  OR UPPER(company_name) LIKE '%WELLS FARGO%'
+  OR UPPER(company_name) LIKE '%JPMORGAN%'
+  OR UPPER(company_name) LIKE '%CITIBANK%'
+GROUP BY company_name
+ORDER BY complaints DESC;
+
+-- 1.12 Are all values in "state" real states, and how much do we lose on a map?
+-- Control: total = 3,458,906; 63 distinct values = 51 states (incl. DC) + 12 other codes
+-- Finding: 11,658 complaints (0.3%) have other codes, 41,114 (1.2%) have no state.
+--          A map of 51 states covers 98.5% of complaints.
+SELECT
+  COUNT(*) AS complaints,
+  COUNTIF(state NOT IN ('AL','AK','AZ','AR','CA','CO','CT','DE','DC','FL','GA','HI','ID',
+    'IL','IN','IA','KS','KY','LA','ME','MD','MA','MI','MN','MS','MO',
+    'MT','NE','NV','NH','NJ','NM','NY','NC','ND','OH','OK','OR','PA',
+    'RI','SC','SD','TN','TX','UT','VT','VA','WA','WV','WI','WY')) AS other_codes,
+  COUNTIF(state IS NULL) AS empty_state
+FROM `bigquery-public-data.cfpb_complaints.complaint_database`;
